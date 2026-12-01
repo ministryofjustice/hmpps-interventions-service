@@ -4,21 +4,19 @@ import jakarta.persistence.EntityManagerFactory
 import mu.KLogging
 import net.logstash.logback.argument.StructuredArguments
 import org.apache.commons.csv.CSVFormat
-import org.springframework.batch.core.job.parameters.JobParameters
-import org.springframework.batch.core.job.parameters.JobParametersBuilder
-import org.springframework.batch.core.job.parameters.JobParametersIncrementer
-import org.springframework.batch.core.listener.ChunkListener
-import org.springframework.batch.core.listener.StepExecutionListener
-import org.springframework.batch.core.step.StepExecution
+import org.springframework.batch.core.ChunkListener
+import org.springframework.batch.core.JobParameters
+import org.springframework.batch.core.JobParametersBuilder
+import org.springframework.batch.core.JobParametersIncrementer
+import org.springframework.batch.core.scope.context.ChunkContext
 import org.springframework.batch.core.step.skip.SkipPolicy
-import org.springframework.batch.infrastructure.item.Chunk
-import org.springframework.batch.infrastructure.item.ItemProcessor
-import org.springframework.batch.infrastructure.item.file.FlatFileHeaderCallback
-import org.springframework.batch.infrastructure.item.file.FlatFileItemWriter
-import org.springframework.batch.infrastructure.item.file.builder.FlatFileItemWriterBuilder
-import org.springframework.batch.infrastructure.item.file.transform.BeanWrapperFieldExtractor
-import org.springframework.batch.infrastructure.item.file.transform.ExtractorLineAggregator
-import org.springframework.batch.infrastructure.item.file.transform.RecursiveCollectionLineAggregator
+import org.springframework.batch.item.ItemProcessor
+import org.springframework.batch.item.file.FlatFileHeaderCallback
+import org.springframework.batch.item.file.FlatFileItemWriter
+import org.springframework.batch.item.file.builder.FlatFileItemWriterBuilder
+import org.springframework.batch.item.file.transform.BeanWrapperFieldExtractor
+import org.springframework.batch.item.file.transform.ExtractorLineAggregator
+import org.springframework.batch.item.file.transform.RecursiveCollectionLineAggregator
 import org.springframework.core.io.WritableResource
 import org.springframework.stereotype.Component
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.Referral
@@ -47,7 +45,7 @@ class BatchUtils {
     return date.toInstant().atOffset(zoneOffset)
   }
 
-  private fun <T : Any> csvFileWriterBase(
+  private fun <T> csvFileWriterBase(
     name: String,
     resource: WritableResource,
     headers: List<String>,
@@ -56,7 +54,7 @@ class BatchUtils {
     .resource(resource)
     .headerCallback(HeaderWriter(headers.joinToString(",")))
 
-  fun <T : Any> csvFileWriter(
+  fun <T> csvFileWriter(
     name: String,
     resource: WritableResource,
     headers: List<String>,
@@ -65,7 +63,7 @@ class BatchUtils {
     .lineAggregator(CsvLineAggregator(fields))
     .build()
 
-  fun <T : Any> recursiveCollectionCsvFileWriter(
+  fun <T> recursiveCollectionCsvFileWriter(
     name: String,
     resource: WritableResource,
     headers: List<String>,
@@ -73,7 +71,7 @@ class BatchUtils {
   ): FlatFileItemWriter<Collection<T>> = csvFileWriterBase<Collection<T>>(name, resource, headers)
     .lineAggregator(
       RecursiveCollectionLineAggregator<T>().apply {
-        setDelegate(CsvLineAggregator<T>(fields))
+        setDelegate(CsvLineAggregator(fields))
       },
     ).build()
 }
@@ -84,7 +82,7 @@ class HeaderWriter(private val header: String) : FlatFileHeaderCallback {
   }
 }
 
-interface SentReferralProcessor<T : Any> : ItemProcessor<Referral, T> {
+interface SentReferralProcessor<T> : ItemProcessor<Referral, T> {
   companion object : KLogging()
 
   fun processSentReferral(referral: Referral): T?
@@ -99,7 +97,7 @@ class TimestampIncrementer : JobParametersIncrementer {
   override fun getNext(inputParams: JobParameters?): JobParameters {
     val params = inputParams ?: JobParameters()
 
-    if (params.getParameter("timestamp") != null) {
+    if (params.parameters["timestamp"] != null) {
       return params
     }
 
@@ -113,7 +111,7 @@ class OutputPathIncrementer : JobParametersIncrementer {
   override fun getNext(inputParams: JobParameters?): JobParameters {
     val params = inputParams ?: JobParameters()
 
-    if (params.getParameter("outputPath") != null) {
+    if (params.parameters["outputPath"] != null) {
       return params
     }
 
@@ -133,11 +131,12 @@ class NPESkipPolicy : SkipPolicy {
   }
 }
 
-class CsvLineAggregator<T : Any>(fieldsToExtract: List<String>) : ExtractorLineAggregator<T>() {
+class CsvLineAggregator<T>(fieldsToExtract: List<String>) : ExtractorLineAggregator<T>() {
   init {
     setFieldExtractor(
       BeanWrapperFieldExtractor<T>().apply {
         setNames(fieldsToExtract.toTypedArray())
+        afterPropertiesSet()
       },
     )
   }
@@ -153,23 +152,10 @@ class CsvLineAggregator<T : Any>(fieldsToExtract: List<String>) : ExtractorLineA
   }
 }
 
-// logs progress through an NDMIS report step; the step bean is a singleton, so counts are reset for each run in beforeStep
-class ReferralChunkProgressListener(private val entityManagerFactory: EntityManagerFactory, private val reportName: String) :
-  ChunkListener<Any, Any>,
-  StepExecutionListener {
+class ReferralChunkProgressListener(private val entityManagerFactory: EntityManagerFactory, private val reportName: String) : ChunkListener {
   companion object : KLogging()
   private var totalRecords: Long? = null
-
-  // counted here rather than read from the step execution, which Spring Batch 6 only updates after afterChunk
-  private var readCount = 0L
-
-  override fun beforeStep(stepExecution: StepExecution) {
-    totalRecords = null
-    readCount = 0
-  }
-
-  override fun beforeChunk(chunk: Chunk<Any>) {
-    readCount += chunk.size()
+  override fun beforeChunk(context: ChunkContext) {
     if (totalRecords == null) {
       try {
         val em = entityManagerFactory.createEntityManager()
@@ -229,7 +215,9 @@ class ReferralChunkProgressListener(private val entityManagerFactory: EntityMana
     }
   }
 
-  override fun afterChunk(chunk: Chunk<Any>) {
+  override fun afterChunk(context: ChunkContext) {
+    val stepExecution = context.stepContext.stepExecution
+    val readCount = stepExecution.readCount
     val remaining = totalRecords?.let { it - readCount } ?: "unknown"
     logger.info(
       "NDMIS $reportName report: Processed {} records, {} remaining",
@@ -238,7 +226,9 @@ class ReferralChunkProgressListener(private val entityManagerFactory: EntityMana
     )
   }
 
-  override fun onChunkError(exception: Exception, chunk: Chunk<Any>) {
+  override fun afterChunkError(context: ChunkContext) {
+    val stepExecution = context.stepContext.stepExecution
+    val readCount = stepExecution.readCount
     val remaining = totalRecords?.let { it - readCount } ?: "unknown"
     logger.warn(
       "NDMIS $reportName report: Error after processing {} records, approximately {} remaining",

@@ -4,7 +4,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.whenever
-import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.boot.test.mock.mockito.MockBean
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.AuthUser
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.DynamicFrameworkContract
@@ -15,10 +15,10 @@ import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.util.JwtTokenFacto
 
 class GetServiceProviderReferralsSummaryEndPoint : IntegrationTestBase() {
 
-  @MockitoBean
+  @MockBean
   lateinit var mockHmppsAuthService: HMPPSAuthService
 
-  @MockitoBean lateinit var mockCommunityAPIOffenderService: CommunityAPIOffenderService
+  @MockBean lateinit var mockCommunityAPIOffenderService: CommunityAPIOffenderService
 
   private lateinit var requestFactory: RequestFactory
 

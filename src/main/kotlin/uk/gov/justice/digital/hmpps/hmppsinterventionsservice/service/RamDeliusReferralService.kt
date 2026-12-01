@@ -16,7 +16,7 @@ class RamDeliusReferralService(
   private val ramDeliusClient: RamDeliusClient,
 ) : CommunityAPIService {
   fun send(referral: Referral) {
-    val url = UriComponentsBuilder.fromUriString(interventionsUiBaseUrl)
+    val url = UriComponentsBuilder.fromHttpUrl(interventionsUiBaseUrl)
       .path(referralDetailsLocation)
       .buildAndExpand(referral.id)
       .toString()

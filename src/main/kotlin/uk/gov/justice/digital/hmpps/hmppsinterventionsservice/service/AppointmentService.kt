@@ -288,7 +288,7 @@ class AppointmentService(
 
     if (appointment.attendanceSubmittedAt == null) {
       throw ResponseStatusException(
-        HttpStatus.UNPROCESSABLE_CONTENT,
+        HttpStatus.UNPROCESSABLE_ENTITY,
         "can't submit feedback unless attendance has been recorded",
       )
     }
