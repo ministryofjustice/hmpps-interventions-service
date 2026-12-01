@@ -169,7 +169,7 @@ class CommunityAPIBookingService(
       AppointmentType.SUPPLIER_ASSESSMENT -> ppSupplierAssessmentLocation
     }
 
-    return UriComponentsBuilder.fromUriString(interventionsUIBaseURL)
+    return UriComponentsBuilder.fromHttpUrl(interventionsUIBaseURL)
       .path(location)
       .buildAndExpand(referral.id)
       .toString()

@@ -93,22 +93,21 @@ class RisksAndNeedsService(
       .toEntity(SupplementaryRiskResponse::class.java)
       .block()
 
-    val body = response?.body
-    if (response?.statusCode == HttpStatus.CONFLICT) {
-      if (body != null && body.createdDate != riskCreatedAt.toLocalDateTime()) {
+    if (response.statusCode.equals(HttpStatus.CONFLICT)) {
+      if (response.body.createdDate != riskCreatedAt.toLocalDateTime()) {
         logger.error(
           "attempted to update an existing supplementary risk with new data {} {} {} {} {}",
           kv("crn", crn),
           kv("referralId", referralId),
-          kv("riskId", body.supplementaryRiskId),
+          kv("riskId", response.body.supplementaryRiskId),
           kv("riskCreatedAt", riskCreatedAt),
-          kv("remoteRiskCreatedAt", body.createdDate),
+          kv("remoteRiskCreatedAt", response.body.createdDate),
         )
 
         throw WebClientResponseException(409, "Conflict from ARN 'createSupplementaryRisk'", null, null, null)
       }
     }
 
-    return body?.supplementaryRiskId ?: throw IllegalStateException("Failed to create supplementary risk: null response")
+    return response.body.supplementaryRiskId
   }
 }

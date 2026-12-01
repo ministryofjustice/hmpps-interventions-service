@@ -1,5 +1,9 @@
 package uk.gov.justice.digital.hmpps.hmppsinterventionsservice.component
 
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.JsonMappingException
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import mu.KLogging
 import net.logstash.logback.argument.StructuredArguments
 import org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR
@@ -7,15 +11,12 @@ import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.reactive.function.client.WebClientResponseException.BadRequest
 import reactor.core.publisher.Mono
-import tools.jackson.core.JacksonException
-import tools.jackson.databind.json.JsonMapper
-import tools.jackson.databind.node.ObjectNode
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.exception.CommunityApiCallError
 
 @Component
 class CommunityAPIClient(
   private val communityApiClient: RestClient,
-  private val jsonMapper: JsonMapper,
+  private val objectMapper: ObjectMapper,
 ) {
   companion object : KLogging()
 
@@ -30,7 +31,7 @@ class CommunityAPIClient(
       .subscribe()
   }
 
-  fun <T : Any> makeSyncPostRequest(uri: String, requestBody: Any, responseBodyClass: Class<T>): T? = communityApiClient.post(uri, requestBody)
+  fun <T : Any> makeSyncPostRequest(uri: String, requestBody: Any, responseBodyClass: Class<T>): T = communityApiClient.post(uri, requestBody)
     .retrieve()
     .bodyToMono(responseBodyClass)
     .onErrorMap { e ->
@@ -64,15 +65,18 @@ class CommunityAPIClient(
 
   private fun userMessageOrDeveloperMessageOrResponseBodyInThatOrder(responseBody: String): String {
     try {
-      jsonMapper.readValue(responseBody, ObjectNode::class.java)?.let { node ->
+      objectMapper.readValue(responseBody, ObjectNode::class.java)?.let { node ->
         val userMessage = node.get("userMessage") ?: run {
           val developerMessage = node.get("developerMessage")
-          return developerMessage.stringValue()
+          return developerMessage.textValue()
         }
-        return userMessage.stringValue()
+        return userMessage.textValue()
       }
       return responseBody
-    } catch (e: JacksonException) {
+    } catch (e: JsonProcessingException) {
+      // response body does not contain json
+      return responseBody
+    } catch (e: JsonMappingException) {
       // response body does not contain json
       return responseBody
     }

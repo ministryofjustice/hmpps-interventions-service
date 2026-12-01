@@ -21,11 +21,7 @@ class RestClient(
       .uri {
         it
           .path(uri)
-          .apply {
-            if (queryParams != null) {
-              queryParams(queryParams)
-            }
-          }
+          .queryParams(queryParams)
           .build()
       }
 
@@ -34,7 +30,7 @@ class RestClient(
       .withAuth(customAuthentication)
   }
 
-  fun <T : Any> post(
+  fun <T> post(
     uri: String,
     body: T,
     customAuthentication: JwtAuthenticationToken? = null,
@@ -42,14 +38,14 @@ class RestClient(
     val spec = webClient
       .post()
       .uri(uri)
-      .bodyValue(body as Any)
+      .bodyValue(body)
 
     return spec
       .withDefaultHeaders()
       .withAuth(customAuthentication)
   }
 
-  fun <T : Any> put(
+  fun <T> put(
     uri: String,
     body: T,
     customAuthentication: JwtAuthenticationToken? = null,
@@ -57,14 +53,14 @@ class RestClient(
     val spec = webClient
       .put()
       .uri(uri)
-      .bodyValue(body as Any)
+      .bodyValue(body)
 
     return spec
       .withDefaultHeaders()
       .withAuth(customAuthentication)
   }
 
-  fun <T : Any> patch(
+  fun <T> patch(
     uri: String,
     body: T,
     customAuthentication: JwtAuthenticationToken? = null,
@@ -72,7 +68,7 @@ class RestClient(
     val spec = webClient
       .patch()
       .uri(uri)
-      .bodyValue(body as Any)
+      .bodyValue(body)
 
     return spec
       .withDefaultHeaders()

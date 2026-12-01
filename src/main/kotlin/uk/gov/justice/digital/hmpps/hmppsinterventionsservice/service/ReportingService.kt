@@ -1,9 +1,8 @@
 package uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service
 
-import org.springframework.batch.core.job.Job
-import org.springframework.batch.core.job.parameters.JobParametersBuilder
-import org.springframework.batch.core.launch.JobOperator
-import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.batch.core.Job
+import org.springframework.batch.core.JobParametersBuilder
+import org.springframework.batch.core.launch.JobLauncher
 import org.springframework.stereotype.Service
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.authorization.ServiceProviderAccessScopeMapper
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.AuthUser
@@ -13,7 +12,7 @@ import java.time.LocalDate
 
 @Service
 class ReportingService(
-  @Qualifier("asyncJobOperator") private val asyncJobOperator: JobOperator,
+  private val asyncJobLauncher: JobLauncher,
   private val performanceReportJob: Job,
   private val serviceProviderAccessScopeMapper: ServiceProviderAccessScopeMapper,
   private val batchUtils: BatchUtils,
@@ -23,7 +22,7 @@ class ReportingService(
     val contracts = serviceProviderAccessScopeMapper.fromUser(user).contracts
     val userDetail = hmppsAuthService.getUserDetail(user)
 
-    asyncJobOperator.start(
+    asyncJobLauncher.run(
       performanceReportJob,
       JobParametersBuilder()
         .addString("contractReferences", contracts.joinToString(" ") { it.contractReference })
