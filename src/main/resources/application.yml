@@ -45,6 +45,9 @@ spring:
     hibernate:
       ddl-auto: validate
     show-sql: false
+    properties:
+      # loads lazy/secondary-select associations (e.g. AuthUser) in batches rather than one query per entity
+      hibernate.default_batch_fetch_size: 32
   batch:
     job:
       enabled: false  # don't run jobs at application startup
