@@ -19,7 +19,7 @@ import org.springframework.web.client.RestClient
 import java.time.Duration
 import java.util.function.Supplier
 
-@ConfigurationProperties(prefix = "spring.security.oauth2.client.provider.hmppsauth.token-request")
+@ConfigurationProperties(prefix = "hmppsauth.token-request")
 data class TokenRequestConfig(
   val connectTimeoutMs: Long,
   val readTimeoutMs: Long,

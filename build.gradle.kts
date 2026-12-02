@@ -9,8 +9,6 @@ plugins {
   id("project-report")
 }
 
-ext["hibernate.version"] = "7.4.5.Final"
-
 configurations {
   testImplementation {
     exclude(group = "org.junit.vintage")

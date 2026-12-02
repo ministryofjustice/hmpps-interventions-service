@@ -14,7 +14,7 @@ interface EntityEvent {
   fun reloadIn(entityManager: EntityManager): ApplicationEvent
 }
 
-// loads the current state of an entity in this entity manager, without initialising it if it's a lazy proxy
+// loads the current state of an entity in this entity manager, without initializing it if it's a lazy proxy
 @Suppress("UNCHECKED_CAST")
 fun <T : Any> EntityManager.reload(entity: T): T {
   val entityClass = if (entity is HibernateProxy) entity.hibernateLazyInitializer.persistentClass else entity.javaClass
