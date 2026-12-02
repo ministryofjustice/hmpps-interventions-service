@@ -60,8 +60,9 @@ class LoggingCallerRunsPolicy : ThreadPoolExecutor.CallerRunsPolicy() {
 //
 // Events carrying JPA entities (EntityEvent) are only dispatched once the publishing transaction commits, and each
 // listener runs in its own transaction with a copy of the event whose entities are loaded in that transaction.
-// This stops listeners sharing the publisher's Hibernate session across threads (which Hibernate 7 does not allow,
-// and which needs open-in-view to keep the session open), and means they see committed data.
+// This stops listeners lazy-loading through the publisher's Hibernate session from another thread (which Hibernate 7
+// does not allow), so event handling does not depend on the spring.jpa.open-in-view setting, and means listeners see
+// committed data.
 // The transaction manager and entity manager factory are looked up lazily, as the multicaster is created early on.
 class EntityEventMulticaster(
   private val executor: TaskExecutor,
