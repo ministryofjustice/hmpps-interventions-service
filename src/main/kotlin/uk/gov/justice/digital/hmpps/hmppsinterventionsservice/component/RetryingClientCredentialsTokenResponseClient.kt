@@ -7,6 +7,7 @@ import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder
 import org.springframework.boot.http.client.HttpClientSettings
 import org.springframework.core.retry.RetryPolicy
 import org.springframework.core.retry.RetryTemplate
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.converter.FormHttpMessageConverter
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient
 import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest
@@ -42,6 +43,8 @@ class RetryingClientCredentialsTokenResponseClient(
       .build(),
   )
 
+  private val oauth2ErrorHandler = OAuth2ErrorResponseErrorHandler()
+
   private val customizedClient = RestClientClientCredentialsTokenResponseClient().apply {
     // see https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html#oauth2-client-client-credentials-access-token-response-client
     // for information on how to configure the defaults in this RestClient.
@@ -61,7 +64,10 @@ class RetryingClientCredentialsTokenResponseClient(
             .addCustomConverter(FormHttpMessageConverter())
             .addCustomConverter(OAuth2AccessTokenResponseHttpMessageConverter())
         }
-        .defaultStatusHandler(OAuth2ErrorResponseErrorHandler())
+        .defaultStatusHandler(HttpStatusCode::isError) { request, response ->
+          // turns OAuth2 error responses (e.g. invalid_client) into OAuth2AuthorizationException
+          oauth2ErrorHandler.handleError(request.uri, request.method, response)
+        }
         .build(),
     )
   }

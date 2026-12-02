@@ -71,7 +71,7 @@ class EntityEventMulticaster(
   companion object : KLogging()
 
   init {
-      taskExecutor = executor
+    taskExecutor = executor
   }
 
   private val transactionTemplate by lazy { TransactionTemplate(transactionManager.getObject()) }
