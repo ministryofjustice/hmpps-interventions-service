@@ -17,6 +17,7 @@ import org.springframework.core.task.TaskExecutor
 import org.springframework.orm.jpa.SharedEntityManagerCreator
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -75,7 +76,12 @@ class EntityEventMulticaster(
     taskExecutor = executor
   }
 
-  private val transactionTemplate by lazy { TransactionTemplate(transactionManager.getObject()) }
+  // REQUIRES_NEW only matters when a saturated executor runs the listener on the publishing thread, inside afterCommit:
+  // joining the (already committed) publishing transaction there would silently discard the listener's writes.
+  // On event threads there is no outer transaction, so it behaves like REQUIRED and uses a single connection.
+  private val transactionTemplate by lazy {
+    TransactionTemplate(transactionManager.getObject()).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }
+  }
   private val entityManager: EntityManager by lazy { SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory.getObject()) }
 
   override fun multicastEvent(event: ApplicationEvent, eventType: ResolvableType?) {
