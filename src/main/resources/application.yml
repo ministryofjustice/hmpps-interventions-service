@@ -11,24 +11,19 @@ spring:
     date-format: "yyyy-MM-dd HH:mm:ss"
     mapper:
       default-view-inclusion: true
-    serialization:
-      WRITE_DATES_AS_TIMESTAMPS: false
   security:
     oauth2:
       client:
         provider:
           hmppsauth:
             token-uri: ${hmppsauth.baseurl}/oauth/token
-            token-request:
-              connect-timeout-ms: 500
-              read-timeout-ms: 500
-              retries: 3
-              retry-delay-ms: 500
         registration:
           interventions-client:
             provider: hmppsauth
             authorization-grant-type: client_credentials
-            scope: read,write
+            scope:
+              - read
+              - write
       resourceserver:
         jwt:
           issuer-uri: ${hmppsauth.baseurl}/issuer
@@ -45,20 +40,20 @@ spring:
       max-lifetime: 1500000
       idle-timeout: 300000
       keepalive-time: 120000
+      leak-detection-threshold: 30000 # logs a stack trace for any connection held longer than this
   jpa:
     hibernate:
       ddl-auto: validate
-      dialect: PostgresSQLDialect
     show-sql: false
+    properties:
+      # loads lazy/secondary-select associations (e.g. AuthUser) in batches rather than one query per entity
+      hibernate.default_batch_fetch_size: 32
   batch:
     job:
       enabled: false  # don't run jobs at application startup
-    jdbc:
-      initialize-schema: never # we manage the spring batch schema with our own migrations
     concurrency:
       pool-size: 2 # run up to 4 jobs at a time...
       queue-size: 10000 # unless the number of queued jobs exceeds this number
-    table-prefix: new_schema.BATCH_
     jobs:
       service-provider:
         performance-report:
@@ -69,9 +64,8 @@ spring:
           chunk-size: 500
   events:
     concurrency:
-      core-pool-size: 4
-      max-pool-size: 16
-      queue-size: 500
+      pool-size: 8 # each running listener holds a database connection, so keep well below the hikari pool size
+      queue-size: 10000
   data:
     web:
       pageable:
@@ -82,19 +76,23 @@ spring:
   http:
     codecs:
       max-in-memory-size: 10MB
+  web:
+    error:
+      include-message: always
 server:
   port: 8080
   servlet:
     context-path: /
-  forward-headers-strategy: native
+  request:
+    header:
+      forwarded:
+        strategy: web-server # previously server.forward-headers-strategy: native
   tomcat:
     remoteip:
       remote-ip-header: x-forwarded-for
       protocol-header: x-forwarded-proto
       internal-proxies: 10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.1[6-9]{1}\.\d{1,3}\.\d{1,3}|172\.2[0-9]{1}\.\d{1,3}\.\d{1,3}|172\.3[0-1]{1}\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1|100\.6[4-9]\.\d{1,3}\.\d{1,3}|100\.[7-9][0-9]{1}\.\d{1,3}\.\d{1,3}|100\.1[0-1][0-9]{1}\.\d{1,3}\.\d{1,3}|100\.12[0-7]\.\d{1,3}\.\d{1,3}
   shutdown: graceful
-  error:
-    include-message: always
 
 management:
   endpoints:
@@ -222,6 +220,13 @@ aws:
     enabled: true
     provider: aws
     region: eu-west-2
+
+hmppsauth:
+  token-request:
+    connect-timeout-ms: 500
+    read-timeout-ms: 500
+    retries: 3
+    retry-delay-ms: 500
 
 webclient:
   connect-timeout-seconds: 20

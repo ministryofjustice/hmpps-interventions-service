@@ -5,10 +5,11 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.springframework.boot.web.client.RestTemplateBuilder
+import org.junit.jupiter.api.assertThrows
 import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest
 import org.springframework.security.oauth2.client.registration.ClientRegistration
 import org.springframework.security.oauth2.core.AuthorizationGrantType
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.util.LoggingSpyTest
 import java.util.concurrent.TimeUnit
 
@@ -20,6 +21,12 @@ class RetryingClientCredentialsTokenResponseClientTest : LoggingSpyTest(Retrying
       .tokenUri(mockWebServer.url("/oauth/token").toString())
       .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
       .build(),
+  )
+  private val tokenConfig = TokenRequestConfig(
+    connectTimeoutMs = 50,
+    readTimeoutMs = 100,
+    retries = 3,
+    retryDelayMs = 0,
   )
 
   @Test
@@ -45,16 +52,8 @@ class RetryingClientCredentialsTokenResponseClientTest : LoggingSpyTest(Retrying
         ),
     )
 
-    val tokenConfig = TokenRequestConfig(
-      connectTimeoutMs = 50,
-      readTimeoutMs = 100,
-      retries = 3,
-      retryDelayMs = 0,
-    )
-
     val client = RetryingClientCredentialsTokenResponseClient(
       tokenConfig,
-      RestTemplateBuilder(),
     )
 
     client.getTokenResponse(grantRequest)
@@ -66,5 +65,25 @@ class RetryingClientCredentialsTokenResponseClientTest : LoggingSpyTest(Retrying
 
     assertThat(logEvents[1].message).isEqualTo("token request failed; retrying")
     assertThat(logEvents[1].throwableProxy.message).contains("Read timed out")
+  }
+
+  @Test
+  fun `OAuth2 400 error responses are thrown as OAuth2 exceptions once retries are exhausted`() {
+    repeat(tokenConfig.retries) {
+      mockWebServer.enqueue(
+        MockResponse()
+          .setResponseCode(400)
+          .setHeader("Content-Type", "application/json")
+          .setBody("""{"error": "invalid_grant", "error_description": "Bad credentials"}"""),
+      )
+    }
+
+    val client = RetryingClientCredentialsTokenResponseClient(tokenConfig)
+
+    val exception = assertThrows<OAuth2AuthorizationException> { client.getTokenResponse(grantRequest) }
+
+    assertThat(exception.error.errorCode).isEqualTo("invalid_grant")
+    assertThat(exception.error.description).isEqualTo("Bad credentials")
+    assertThat(mockWebServer.requestCount).isEqualTo(tokenConfig.retries)
   }
 }
