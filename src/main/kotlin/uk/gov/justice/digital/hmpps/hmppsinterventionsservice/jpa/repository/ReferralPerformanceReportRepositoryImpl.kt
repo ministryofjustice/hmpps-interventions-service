@@ -12,8 +12,9 @@ import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.reporting.servicep
 import java.math.BigDecimal
 import java.sql.Date
 import java.sql.Timestamp
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.*
 import kotlin.collections.ArrayList
@@ -45,34 +46,36 @@ class ReferralPerformanceReportRepositoryImpl(
     query.setParameter("contractReferences", contractReferences)
     query.setParameter("sent_from", Timestamp.valueOf(from.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()))
     query.setParameter("sent_to", Timestamp.valueOf(to.atZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()))
-    val result = timedResultList(query, "performance_report", logImmediately = true) as List<Array<Any>>
+    val result = timedResultList(query, "performance_report", logImmediately = true)
     val records: MutableList<ReferralPerformanceReport> = mutableListOf()
     result.forEach { row ->
+      check(row is Array<*>) { "Expected performance_report to return an array of columns" }
+
       val referralId = row[0] as UUID
       val referralReference = row[1] as String
       val contractReference = row[2] as String
       val organisationId = row[3] as String
       val currentAssigneeEmail = row[4] as String?
       val crn = row[5] as String
-      val dateReferralReceived = timestampToOffsetNotNull(row[6] as Timestamp?)
-      val dateSupplierAssessmentFirstArranged = timestampToOffset(row[7] as Timestamp?) as OffsetDateTime?
-      val dateSupplierAssessmentFirstScheduledFor = timestampToOffset(row[8] as Timestamp?) as OffsetDateTime?
-      val dateSupplierAssessmentFirstNotAttended = timestampToOffset(row[9] as Timestamp?) as OffsetDateTime?
-      val dateSupplierAssessmentFirstAttended = timestampToOffset(row[10] as Timestamp?) as OffsetDateTime?
-      val dateSupplierAssessmentFirstCompleted = timestampToOffset(row[11] as Timestamp?) as OffsetDateTime?
+      val dateReferralReceived = timestampToOffset(row[6]) ?: OffsetDateTime.now(ZoneOffset.UTC)
+      val dateSupplierAssessmentFirstArranged = timestampToOffset(row[7])
+      val dateSupplierAssessmentFirstScheduledFor = timestampToOffset(row[8])
+      val dateSupplierAssessmentFirstNotAttended = timestampToOffset(row[9])
+      val dateSupplierAssessmentFirstAttended = timestampToOffset(row[10])
+      val dateSupplierAssessmentFirstCompleted = timestampToOffset(row[11])
       val supplierAssessmentAttendedOnTime = stringToBoolean(row[12] as String?)
-      val firstActionPlanSubmittedAt = timestampToOffset(row[13] as Timestamp?) as OffsetDateTime?
-      val firstActionPlanApprovedAt = timestampToOffset(row[14] as Timestamp?) as OffsetDateTime?
+      val firstActionPlanSubmittedAt = timestampToOffset(row[13])
+      val firstActionPlanApprovedAt = timestampToOffset(row[14])
       val approvedActionPlanId = row[15] as UUID?
       val numberOfOutcomes = (row[16] as Int?)?.toLong()
       val endOfServiceReportId = row[17] as UUID?
       val numberOfSessions = row[18] as Int?
-      val endRequestedAt = timestampToOffset(row[19] as Timestamp?) as OffsetDateTime?
+      val endRequestedAt = timestampToOffset(row[19])
       val endRequestedReason = row[20] as String?
-      val eosrSubmittedAt = timestampToOffset(row[21] as Timestamp?) as OffsetDateTime?
-      val concludedAt = timestampToOffset(row[22] as Timestamp?) as OffsetDateTime?
-      val completionDeadline = (row[23] as Date?)?.toLocalDate()
-      val endOfSentenceDate = (row[24] as Date?)?.toLocalDate()
+      val eosrSubmittedAt = timestampToOffset(row[21])
+      val concludedAt = timestampToOffset(row[22])
+      val completionDeadline = dateToLocalDate(row[23])
+      val endOfSentenceDate = dateToLocalDate(row[24])
       records.add(
         ReferralPerformanceReport(
           referralId = referralId,
@@ -119,8 +122,8 @@ class ReferralPerformanceReportRepositoryImpl(
   override fun firstAttendanceDate(referralId: UUID): OffsetDateTime? {
     val query = entityManager.createNativeQuery(firstAttendanceDateQuery())
     query.setParameter("referralId", referralId)
-    val result = timedResultList(query, "performance_report_first_attendance") as ArrayList<Timestamp?>
-    return timestampToOffset(result.get(0))
+    val result = timedResultList(query, "performance_report_first_attendance")
+    return timestampToOffset(result.first())
   }
 
   override fun attendanceCount(referralId: UUID): Integer {
@@ -149,17 +152,19 @@ class ReferralPerformanceReportRepositoryImpl(
     return result
   }
 
-  fun timestampToOffset(timestamp: Timestamp?): OffsetDateTime? {
-    if (timestamp != null) {
-      return OffsetDateTime.ofInstant(timestamp.toInstant(), ZoneId.of("UTC"))
-    }
-    return null
+  private fun timestampToOffset(value: Any?): OffsetDateTime? = when (value) {
+    null -> null
+    // Interpret the zone-less SQL value as JDBC did before converting it to UTC.
+    is LocalDateTime -> Timestamp.valueOf(value).toInstant().atOffset(ZoneOffset.UTC)
+    is Timestamp -> value.toInstant().atOffset(ZoneOffset.UTC)
+    else -> error("Unexpected performance report timestamp type: ${value.javaClass.name}")
   }
 
-  fun timestampToOffsetNotNull(timestamp: Timestamp?): OffsetDateTime {
-    val currentTimeMillis = System.currentTimeMillis()
-    val resolved = timestamp ?: Timestamp(currentTimeMillis)
-    return OffsetDateTime.ofInstant(resolved.toInstant(), ZoneId.of("UTC"))
+  private fun dateToLocalDate(value: Any?): LocalDate? = when (value) {
+    null -> null
+    is LocalDate -> value
+    is Date -> value.toLocalDate()
+    else -> error("Unexpected performance report date type: ${value.javaClass.name}")
   }
 
   fun stringToBoolean(inStr: String?): Boolean {
