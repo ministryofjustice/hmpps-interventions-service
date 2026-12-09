@@ -33,6 +33,6 @@ class UserMapper(
     }
 
     return authUserRepository.findById(userID!!)
-      .orElseGet { authUserRepository.save(AuthUser(id = userID!!, authSource = authSource!!, userName = userName!!)) }
+      .orElseGet { authUserRepository.save(AuthUser(id = userID, authSource = authSource!!, userName = userName!!)) }
   }
 }
