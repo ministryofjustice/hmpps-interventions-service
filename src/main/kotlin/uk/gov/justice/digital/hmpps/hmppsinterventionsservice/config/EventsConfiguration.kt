@@ -1,7 +1,5 @@
 package uk.gov.justice.digital.hmpps.hmppsinterventionsservice.config
 
-import jakarta.persistence.EntityManager
-import jakarta.persistence.EntityManagerFactory
 import mu.KLogging
 import org.springframework.aop.support.AopUtils
 import org.springframework.beans.factory.ObjectProvider
@@ -14,14 +12,11 @@ import org.springframework.context.event.ApplicationEventMulticaster
 import org.springframework.context.event.SimpleApplicationEventMulticaster
 import org.springframework.core.ResolvableType
 import org.springframework.core.task.TaskExecutor
-import org.springframework.orm.jpa.SharedEntityManagerCreator
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import org.springframework.transaction.support.TransactionTemplate
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.EntityEvent
+import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.EntityEventDispatcher
 import java.util.concurrent.ThreadPoolExecutor
 
 @Configuration
@@ -31,13 +26,10 @@ class EventsConfiguration(
 ) {
   @Bean(name = ["applicationEventMulticaster"])
   fun simpleApplicationEventMulticaster(
-    transactionManager: ObjectProvider<PlatformTransactionManager>,
-    entityManagerFactory: ObjectProvider<EntityManagerFactory>,
-  ): ApplicationEventMulticaster = EntityEventMulticaster(eventTaskExecutor(), transactionManager, entityManagerFactory)
+    dispatcher: ObjectProvider<EntityEventDispatcher>,
+  ): ApplicationEventMulticaster = EntityEventMulticaster(eventTaskExecutor(), dispatcher)
 
-  // Each listener of an EntityEvent holds a database connection while it runs, so the pool size caps how many
-  // connections events can use. Core and max sizes are equal because extra threads are only started once the
-  // queue is full.
+  // Core and max sizes are equal because extra threads are only started once the queue is full.
   private fun eventTaskExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
     corePoolSize = poolSize
     maxPoolSize = poolSize
@@ -52,37 +44,23 @@ class LoggingCallerRunsPolicy : ThreadPoolExecutor.CallerRunsPolicy() {
   companion object : KLogging()
 
   override fun rejectedExecution(r: Runnable, e: ThreadPoolExecutor) {
-    logger.warn("event executor is saturated (active={}, queued={}); running listener on the publishing thread", e.activeCount, e.queue.size)
+    logger.warn("event executor is saturated (active={}, queued={}, isTerminating={}, shutdown={}); running listener on the publishing thread", e.activeCount, e.queue.size, e.isTerminating, e.isShutdown)
     super.rejectedExecution(r, e)
   }
 }
 
 // Processes spring events asynchronously.
 //
-// Events carrying JPA entities (EntityEvent) are only dispatched once the publishing transaction commits, and each
-// listener runs in its own transaction with a copy of the event whose entities are loaded in that transaction.
-// This stops listeners lazy-loading through the publisher's Hibernate session from another thread (which Hibernate 7
-// does not allow), so event handling does not depend on the spring.jpa.open-in-view setting, and means listeners see
-// committed data.
-// The transaction manager and entity manager factory are looked up lazily, as the multicaster is created early on.
+// Entity events are dispatched after commit, with a separate detached copy for each listener.
 class EntityEventMulticaster(
   private val executor: TaskExecutor,
-  private val transactionManager: ObjectProvider<PlatformTransactionManager>,
-  private val entityManagerFactory: ObjectProvider<EntityManagerFactory>,
+  private val dispatcher: ObjectProvider<EntityEventDispatcher>,
 ) : SimpleApplicationEventMulticaster() {
   companion object : KLogging()
 
   init {
     taskExecutor = executor
   }
-
-  // REQUIRES_NEW only matters when a saturated executor runs the listener on the publishing thread, inside afterCommit:
-  // joining the (already committed) publishing transaction there would silently discard the listener's writes.
-  // On event threads there is no outer transaction, so it behaves like REQUIRED and uses a single connection.
-  private val transactionTemplate by lazy {
-    TransactionTemplate(transactionManager.getObject()).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }
-  }
-  private val entityManager: EntityManager by lazy { SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory.getObject()) }
 
   override fun multicastEvent(event: ApplicationEvent, eventType: ResolvableType?) {
     if (event !is EntityEvent) {
@@ -120,7 +98,7 @@ class EntityEventMulticaster(
 
   private fun invokeWithReloadedEvent(listener: ApplicationListener<*>, event: EntityEvent) {
     try {
-      transactionTemplate.executeWithoutResult { invokeListener(listener, event.reloadIn(entityManager)) }
+      dispatcher.getObject().dispatch(event) { invokeListener(listener, it) }
     } catch (e: Exception) {
       logger.error("event listener {} failed for {}", listener.javaClass.simpleName, event, e)
     }

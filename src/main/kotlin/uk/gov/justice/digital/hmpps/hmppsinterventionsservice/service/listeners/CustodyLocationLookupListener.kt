@@ -3,19 +3,23 @@ package uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.listeners
 import com.microsoft.applicationinsights.TelemetryClient
 import org.springframework.context.ApplicationListener
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import reactor.core.publisher.Mono
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.ReferralEvent
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.ReferralEventType
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.PersonCurrentLocationType
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.repository.ReferralLocationRepository
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.CommunityAPIOffenderService
+import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.Prisoner
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.PrisonerOffenderSearchService
+import java.util.UUID
 
 @Service
 class CustodyLocationLookupListener(
   val communityAPIOffenderService: CommunityAPIOffenderService,
   val prisonerOffenderSearchService: PrisonerOffenderSearchService,
-  val referralLocationRepository: ReferralLocationRepository,
+  val custodyLocationWriter: CustodyLocationWriter,
   val telemetryClient: TelemetryClient,
 ) : ApplicationListener<ReferralEvent> {
   override fun onApplicationEvent(event: ReferralEvent) {
@@ -60,29 +64,31 @@ class CustodyLocationLookupListener(
       return
     }
 
-    val referralLocation = referralLocationRepository.findByReferralId(referralId)
-    referralLocation?.let {
-      with(prisoner) {
-        it.nomisPrisonId = prisonId
-        it.nomisReleaseDate = releaseDate
-        it.nomisConfirmedReleaseDate = confirmedReleaseDate
-        it.nomisNonDtoReleaseDate = nonDtoReleaseDate
-        it.nomisAutomaticReleaseDate = automaticReleaseDate
-        it.nomisPostRecallReleaseDate = postRecallReleaseDate
-        it.nomisConditionalReleaseDate = conditionalReleaseDate
-        it.nomisActualParoleDate = actualParoleDate
-        it.nomisDischargeDate = dischargeDate
-
-        telemetryClient.trackEvent(
-          eventName,
-          mapOf(
-            "result" to if (it.nomisPrisonId == it.prisonId) "match" else "no match",
-            "crn" to serviceUserCRN,
-          ),
-          null,
-        )
-      }
-      referralLocationRepository.save(referralLocation)
+    custodyLocationWriter.update(referralId, prisoner)?.let { matches ->
+      telemetryClient.trackEvent(
+        eventName,
+        mapOf("result" to if (matches) "match" else "no match", "crn" to serviceUserCRN),
+        null,
+      )
     }
+  }
+}
+
+@Service
+class CustodyLocationWriter(private val referralLocationRepository: ReferralLocationRepository) {
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  fun update(referralId: UUID, prisoner: Prisoner): Boolean? {
+    val location = referralLocationRepository.findByReferralId(referralId) ?: return null
+    location.nomisPrisonId = prisoner.prisonId
+    location.nomisReleaseDate = prisoner.releaseDate
+    location.nomisConfirmedReleaseDate = prisoner.confirmedReleaseDate
+    location.nomisNonDtoReleaseDate = prisoner.nonDtoReleaseDate
+    location.nomisAutomaticReleaseDate = prisoner.automaticReleaseDate
+    location.nomisPostRecallReleaseDate = prisoner.postRecallReleaseDate
+    location.nomisConditionalReleaseDate = prisoner.conditionalReleaseDate
+    location.nomisActualParoleDate = prisoner.actualParoleDate
+    location.nomisDischargeDate = prisoner.dischargeDate
+    referralLocationRepository.save(location)
+    return location.nomisPrisonId == location.prisonId
   }
 }

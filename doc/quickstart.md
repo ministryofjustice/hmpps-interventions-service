@@ -10,6 +10,13 @@ Build and test:
 ./gradlew build
 ```
 
+The event dispatcher integration tests commit fixture data to verify after-commit delivery and are skipped by
+default. To run them, point the local profile at a **disposable PostgreSQL database** named `interventions`:
+
+```
+EVENT_INTEGRATION_TESTS=true POSTGRES_URI=localhost:55432 POSTGRES_PASSWORD=your-password ./gradlew test --tests '*EntityEventDispatcherIntegrationTest'
+```
+
 Run:
 
 First, add the following line to your `/etc/hosts` file to allow hmpps-auth interoperability with other docker services:

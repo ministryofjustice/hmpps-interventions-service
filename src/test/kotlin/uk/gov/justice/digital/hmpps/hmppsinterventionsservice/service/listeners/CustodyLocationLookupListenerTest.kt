@@ -36,7 +36,7 @@ internal class CustodyLocationLookupListenerTest {
   private val custodyLocationLookupListener = CustodyLocationLookupListener(
     communityAPIOffenderService,
     prisonerOffenderSearchService,
-    referralLocationRepository,
+    CustodyLocationWriter(referralLocationRepository),
     telemetryClient,
   )
 

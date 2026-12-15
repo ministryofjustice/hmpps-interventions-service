@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationListener
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.component.EmailSender
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.dto.AuthUserDTO
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.dto.ReferralDetailsDTO
@@ -25,7 +24,6 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Service
-@Transactional
 class ReferralNotificationService(
   @Value("\${notify.templates.complexity-level-changed}") private val complexityLevelTemplateID: String,
   @Value("\${notify.templates.desired-outcome-changed}") private val desiredOutcomesAmendTemplateID: String,

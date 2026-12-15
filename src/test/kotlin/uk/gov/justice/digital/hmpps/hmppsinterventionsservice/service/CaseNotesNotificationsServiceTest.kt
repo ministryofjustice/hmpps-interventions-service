@@ -13,6 +13,7 @@ import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.CreateCaseN
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.AuthUser
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.ReferralAssignment
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.ReferralServiceUserData
+import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.notifications.CaseNoteReferralService
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.notifications.CaseNotesNotificationsService
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.util.AuthUserFactory
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.util.CaseNoteFactory
@@ -25,6 +26,7 @@ internal class CaseNotesNotificationsServiceTest {
   private val referralService = mock<ReferralService>()
   private val emailSender = mock<EmailSender>()
   private val hmppsAuthService = mock<HMPPSAuthService>()
+  private val caseNoteReferralService = mock<CaseNoteReferralService>()
 
   private val caseNotesNotificationsService = CaseNotesNotificationsService(
     "sent-template",
@@ -35,6 +37,7 @@ internal class CaseNotesNotificationsServiceTest {
     emailSender,
     referralService,
     hmppsAuthService,
+    caseNoteReferralService,
   )
 
   private val authUserFactory = AuthUserFactory()
@@ -54,7 +57,7 @@ internal class CaseNotesNotificationsServiceTest {
     val referral = referralFactory.createAssigned()
     referral.serviceUserData = ReferralServiceUserData(firstName = "sp", lastName = "bob")
     val caseNote = caseNoteFactory.create(referral = referral, sentBy = sender, subject = "from sp", body = "body")
-    whenever(referralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
+    whenever(caseNoteReferralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
     val eventRequiringSPNotification = CreateCaseNoteEvent(
       "source",
       caseNote.id,
@@ -102,7 +105,7 @@ internal class CaseNotesNotificationsServiceTest {
     val referral = referralFactory.createAssigned()
     referral.serviceUserData = ReferralServiceUserData(firstName = "sp", lastName = "bob")
     val caseNote = caseNoteFactory.create(referral = referral, sentBy = sender, subject = "from pp", body = "body")
-    whenever(referralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
+    whenever(caseNoteReferralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
     val eventRequiringSPNotification = CreateCaseNoteEvent(
       "source",
       caseNote.id,
@@ -142,7 +145,7 @@ internal class CaseNotesNotificationsServiceTest {
     val referral = referralFactory.createAssigned()
     referral.serviceUserData = ReferralServiceUserData(firstName = "sp", lastName = "bob")
     val caseNote = caseNoteFactory.create(referral = referral, sentBy = sender, subject = "from pp", body = "body")
-    whenever(referralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
+    whenever(caseNoteReferralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
     val eventRequiringSPNotification = CreateCaseNoteEvent(
       "source",
       caseNote.id,
@@ -181,7 +184,7 @@ internal class CaseNotesNotificationsServiceTest {
     val referral = referralFactory.createAssigned(assignments = listOf(ReferralAssignment(OffsetDateTime.now(), sender, sender)))
     referral.serviceUserData = ReferralServiceUserData(firstName = "sp", lastName = "bob")
     val caseNote = caseNoteFactory.create(referral = referral, sentBy = sender, subject = "from sp", body = "body")
-    whenever(referralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
+    whenever(caseNoteReferralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
     val eventRequiringSPNotification = CreateCaseNoteEvent(
       "source",
       caseNote.id,
@@ -227,7 +230,7 @@ internal class CaseNotesNotificationsServiceTest {
 
     val sender = authUserFactory.createSP(id = "sp_sender", userName = "sameUserName")
     val caseNote = caseNoteFactory.create(referral = referral, sentBy = sender, subject = "from sp", body = "body")
-    whenever(referralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
+    whenever(caseNoteReferralService.getSentReferralForUser(referral.id, sender)).thenReturn(referral)
     val eventRequiringSPNotification = CreateCaseNoteEvent(
       "source",
       caseNote.id,
@@ -267,7 +270,7 @@ internal class CaseNotesNotificationsServiceTest {
     val referral = referralFactory.createSent()
     referral.serviceUserData = ReferralServiceUserData(firstName = "sp", lastName = "bob")
     val caseNote = caseNoteFactory.create(referral = referral, sentBy = sender, subject = "from pp", body = "body")
-    whenever(referralService.getSentReferralForUser(caseNote.referral.id, sender)).thenReturn(caseNote.referral)
+    whenever(caseNoteReferralService.getSentReferralForUser(caseNote.referral.id, sender)).thenReturn(caseNote.referral)
     val event = CreateCaseNoteEvent(
       "source",
       caseNote.id,
@@ -299,7 +302,7 @@ internal class CaseNotesNotificationsServiceTest {
   fun `exception thrown if no referral found`() {
     val sender = authUserFactory.createPP(id = "sender")
     val caseNote = caseNoteFactory.create(sentBy = sender, subject = "from pp", body = "body")
-    whenever(referralService.getSentReferralForUser(any(), any())).thenReturn(null)
+    whenever(caseNoteReferralService.getSentReferralForUser(any(), any())).thenReturn(null)
     val event = CreateCaseNoteEvent(
       "source",
       caseNote.id,
