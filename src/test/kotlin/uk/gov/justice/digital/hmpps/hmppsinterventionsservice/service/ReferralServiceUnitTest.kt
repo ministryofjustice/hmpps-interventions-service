@@ -231,6 +231,21 @@ class ReferralServiceUnitTest {
   }
 
   @Test
+  fun `getResponsibleProbationPractitioner uses supplied lookup for fallback`() {
+    val sender = authUserFactory.create("sender")
+    val creator = authUserFactory.create("creator")
+    whenever(ramDeliusAPIOffenderService.getResponsibleOfficerDetails(any())).thenThrow(ReadTimeoutException.INSTANCE)
+
+    val pp = referralService.getResponsibleProbationPractitioner("X123456", sender, creator) { user ->
+      assertThat(user).isEqualTo(sender)
+      UserDetail("andrew", "andrew@tom.tom", "marr")
+    }
+
+    assertThat(pp.firstName).isEqualTo("andrew")
+    assertThat(pp.email).isEqualTo("andrew@tom.tom")
+  }
+
+  @Test
   fun `getResponsibleProbationPractitioner uses sender if there is no responsible officer email address`() {
     val responsibleOfficerDetails = OfficerDetails(
       Manager(

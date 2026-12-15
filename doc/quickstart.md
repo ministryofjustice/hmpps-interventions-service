@@ -17,6 +17,37 @@ default. To run them, point the local profile at a **disposable PostgreSQL datab
 EVENT_INTEGRATION_TESTS=true POSTGRES_URI=localhost:55432 POSTGRES_PASSWORD=your-password ./gradlew test --tests '*EntityEventDispatcherIntegrationTest'
 ```
 
+The probation case transaction-boundary integration test also commits fixture data and requires a
+disposable PostgreSQL database:
+
+```
+PROBATION_CASE_INTEGRATION_TESTS=true POSTGRES_URI=localhost:55432 POSTGRES_PASSWORD=your-password ./gradlew test --tests '*ProbationCaseServiceIntegrationTest'
+```
+
+## Investigating database connection exhaustion
+
+When an unexpected HTTP error or entity event listener failure contains a
+`CannotCreateTransactionException` or `SQLTransientConnectionException`, the service records a
+rate-limited diagnostic snapshot of the main Hikari pool and selected JVM thread stacks. The capture
+does not borrow a database connection. Set `diagnostics.connection-pool.enabled=false` to disable it
+or `diagnostics.connection-pool.interval-seconds` to change the per-pod interval (default 60 seconds,
+must be positive). `CannotCreateTransactionException` can have causes other than pool exhaustion.
+Errors handled by other paths do not trigger this capture.
+
+Search logs for `connection pool diagnostic` and the capture UUID; use `threadId` to assemble the
+ordered `framesStart` chunks for a thread. The snapshot reports pool counts and configuration, thread
+state and lock-owner ID, but not request data, SQL parameters or thread names. It includes HTTP,
+event, blocked, and threads with database or transaction stack frames, prioritizing the latter.
+Captures are capped at 160 threads and 64 frames per thread; check `matchingThreads`,
+`capturedThreads` and `possiblyTruncated`. This is not a full thread dump and counts may already have
+changed after the failure. Correlate timestamps and pod with Hikari leak warnings and database
+`pg_stat_activity` observations; the snapshot alone does not establish which request owns a connection.
+
+The event executor logs its effective configuration at startup and samples pool and queue details
+after a rejection. These values can change between rejection and logging. `callerRuns=true` indicates
+that a rejected listener is expected to run on the publisher thread; if the executor is shut down,
+the standard policy discards the task instead.
+
 Run:
 
 First, add the following line to your `/etc/hosts` file to allow hmpps-auth interoperability with other docker services:

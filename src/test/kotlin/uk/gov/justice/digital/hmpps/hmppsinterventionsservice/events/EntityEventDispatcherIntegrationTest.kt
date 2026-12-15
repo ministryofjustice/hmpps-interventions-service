@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.authorization.ServiceProviderAccessScopeMapper
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.authorization.ServiceProviderAccessScopeResolver
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.authorization.UserTypeChecker
+import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.config.ConnectionPoolDiagnostics
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.config.EntityEventMulticaster
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.AppointmentType
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.jpa.entity.AuthUser
@@ -139,7 +140,11 @@ class EntityEventDispatcherIntegrationTest @Autowired constructor(
           entityManager.flush()
           val provider = mock<ObjectProvider<EntityEventDispatcher>>()
           whenever(provider.getObject()).thenReturn(dispatcher)
-          val multicaster = EntityEventMulticaster(SyncTaskExecutor(), provider)
+          val multicaster = EntityEventMulticaster(
+            SyncTaskExecutor(),
+            provider,
+            mock<ObjectProvider<ConnectionPoolDiagnostics>>().also { whenever(it.getObject()).thenReturn(mock()) },
+          )
           val listener = ReferralRecordingListener()
           multicaster.addApplicationListener(listener)
           multicaster.multicastEvent(ReferralEvent(this, ReferralEventType.SENT, referral, "url"))

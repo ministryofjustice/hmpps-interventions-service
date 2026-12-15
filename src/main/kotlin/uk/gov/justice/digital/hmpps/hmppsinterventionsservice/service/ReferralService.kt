@@ -344,7 +344,15 @@ class ReferralService(
   fun getResponsibleProbationPractitioner(referral: Referral): ResponsibleProbationPractitioner = getResponsibleProbationPractitioner(referral.serviceUserCRN, referral.sentBy, referral.createdBy)
 
   @Transactional(propagation = Propagation.SUPPORTS)
-  fun getResponsibleProbationPractitioner(crn: String, sentBy: AuthUser?, createdBy: AuthUser): ResponsibleProbationPractitioner {
+  fun getResponsibleProbationPractitioner(crn: String, sentBy: AuthUser?, createdBy: AuthUser): ResponsibleProbationPractitioner = getResponsibleProbationPractitioner(crn, sentBy, createdBy) { hmppsAuthService.getUserDetail(it) }
+
+  @Transactional(propagation = Propagation.SUPPORTS)
+  fun getResponsibleProbationPractitioner(
+    crn: String,
+    sentBy: AuthUser?,
+    createdBy: AuthUser,
+    getUserDetail: (AuthUser) -> UserDetail,
+  ): ResponsibleProbationPractitioner {
     try {
       val officerDetails = ramDeliusAPIOffenderService.getResponsibleOfficerDetails(crn)!!
       val responsibleOfficer = officerDetails.responsibleManager ?: officerDetails.communityManager
@@ -375,7 +383,7 @@ class ReferralService(
     }
 
     val referringProbationPractitioner = sentBy ?: createdBy
-    val userDetail = hmppsAuthService.getUserDetail(referringProbationPractitioner)
+    val userDetail = getUserDetail(referringProbationPractitioner)
     return ResponsibleProbationPractitioner(
       userDetail.firstName,
       userDetail.email,

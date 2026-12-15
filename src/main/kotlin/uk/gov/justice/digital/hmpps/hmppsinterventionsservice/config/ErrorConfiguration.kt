@@ -56,7 +56,10 @@ data class ErrorResponse(
 )
 
 @RestControllerAdvice
-class ErrorConfiguration(private val telemetryClient: TelemetryClient) {
+class ErrorConfiguration(
+  private val telemetryClient: TelemetryClient,
+  private val connectionPoolDiagnostics: ConnectionPoolDiagnostics,
+) {
   companion object : KLogging()
 
   @ExceptionHandler(AccessError::class)
@@ -103,6 +106,7 @@ class ErrorConfiguration(private val telemetryClient: TelemetryClient) {
   @ExceptionHandler(java.lang.Exception::class)
   fun handleException(e: java.lang.Exception): ResponseEntity<ErrorResponse> {
     logger.error("unexpected exception", e)
+    connectionPoolDiagnostics.captureIfRelevant(e)
     telemetryClient.trackException(e)
     return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "unexpected error", e.message)
   }

@@ -6,7 +6,6 @@ import org.springframework.transaction.annotation.Transactional
 import reactor.core.publisher.Mono
 
 @Service
-@Transactional
 class PrisonerDetailsService(
   private val communityAPIOffenderService: CommunityAPIOffenderService,
   private val prisonerOffenderSearchService: PrisonerOffenderSearchService,

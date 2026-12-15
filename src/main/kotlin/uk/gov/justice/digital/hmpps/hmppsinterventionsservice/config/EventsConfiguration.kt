@@ -27,7 +27,8 @@ class EventsConfiguration(
   @Bean(name = ["applicationEventMulticaster"])
   fun simpleApplicationEventMulticaster(
     dispatcher: ObjectProvider<EntityEventDispatcher>,
-  ): ApplicationEventMulticaster = EntityEventMulticaster(eventTaskExecutor(), dispatcher)
+    diagnostics: ObjectProvider<ConnectionPoolDiagnostics>,
+  ): ApplicationEventMulticaster = EntityEventMulticaster(eventTaskExecutor(), dispatcher, diagnostics)
 
   // Core and max sizes are equal because extra threads are only started once the queue is full.
   private fun eventTaskExecutor(): ThreadPoolTaskExecutor = ThreadPoolTaskExecutor().apply {
@@ -37,14 +38,37 @@ class EventsConfiguration(
     setThreadNamePrefix("event-")
     setRejectedExecutionHandler(LoggingCallerRunsPolicy())
     afterPropertiesSet()
+    logger.info(
+      "event executor initialized (core={}, max={}, queueCapacity={}, queueType={})",
+      corePoolSize,
+      maxPoolSize,
+      queueCapacity,
+      threadPoolExecutor.queue.javaClass.simpleName,
+    )
   }
+
+  companion object : KLogging()
 }
 
 class LoggingCallerRunsPolicy : ThreadPoolExecutor.CallerRunsPolicy() {
   companion object : KLogging()
 
   override fun rejectedExecution(r: Runnable, e: ThreadPoolExecutor) {
-    logger.warn("event executor is saturated (active={}, queued={}, isTerminating={}, shutdown={}); running listener on the publishing thread", e.activeCount, e.queue.size, e.isTerminating, e.isShutdown)
+    val shutdown = e.isShutdown
+    logger.warn(
+      "event executor rejected task (executorId={}, active={}, poolSize={}, core={}, max={}, queued={}, remainingCapacity={}, queueType={}, terminating={}, shutdown={}, callerRuns={}); values sampled after rejection",
+      System.identityHashCode(e),
+      e.activeCount,
+      e.poolSize,
+      e.corePoolSize,
+      e.maximumPoolSize,
+      e.queue.size,
+      e.queue.remainingCapacity(),
+      e.queue.javaClass.simpleName,
+      e.isTerminating,
+      shutdown,
+      !shutdown,
+    )
     super.rejectedExecution(r, e)
   }
 }
@@ -55,6 +79,7 @@ class LoggingCallerRunsPolicy : ThreadPoolExecutor.CallerRunsPolicy() {
 class EntityEventMulticaster(
   private val executor: TaskExecutor,
   private val dispatcher: ObjectProvider<EntityEventDispatcher>,
+  private val diagnostics: ObjectProvider<ConnectionPoolDiagnostics>,
 ) : SimpleApplicationEventMulticaster() {
   companion object : KLogging()
 
@@ -101,6 +126,11 @@ class EntityEventMulticaster(
       dispatcher.getObject().dispatch(event) { invokeListener(listener, it) }
     } catch (e: Exception) {
       logger.error("event listener {} failed for {}", listener.javaClass.simpleName, event, e)
+      try {
+        diagnostics.getObject().captureIfRelevant(e)
+      } catch (diagnosticError: Exception) {
+        logger.error("unable to invoke connection pool diagnostics after event listener failure", diagnosticError)
+      }
     }
   }
 }
