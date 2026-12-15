@@ -1,25 +1,22 @@
 package uk.gov.justice.digital.hmpps.hmppsinterventionsservice.config
 
 import jakarta.persistence.EntityManager
-import jakarta.persistence.EntityManagerFactory
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
-import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.ApplicationEvent
 import org.springframework.context.ApplicationListener
 import org.springframework.core.task.SyncTaskExecutor
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.EntityEvent
+import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.EntityEventDispatcher
+import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.EntityEventLoader
 
 class EntityEventMulticasterTest {
   class TestEntityEvent(source: Any, val reloaded: Boolean = false) :
@@ -36,13 +33,15 @@ class EntityEventMulticasterTest {
     }
   }
 
-  private val transactionManager = mock<PlatformTransactionManager>().also {
-    whenever(it.getTransaction(any())).thenReturn(SimpleTransactionStatus())
+  private val loader = mock<EntityEventLoader>().also {
+    whenever(it.load(any())).thenAnswer { invocation ->
+      val event = invocation.getArgument<TestEntityEvent>(0)
+      TestEntityEvent(event.source, reloaded = true)
+    }
   }
   private val multicaster = EntityEventMulticaster(
     SyncTaskExecutor(),
-    mock<ObjectProvider<PlatformTransactionManager>>().also { whenever(it.getObject()).thenReturn(transactionManager) },
-    mock<ObjectProvider<EntityManagerFactory>>().also { whenever(it.getObject()).thenReturn(mock()) },
+    mock<ObjectProvider<EntityEventDispatcher>>().also { whenever(it.getObject()).thenReturn(EntityEventDispatcher(loader)) },
   )
 
   @AfterEach
@@ -51,7 +50,7 @@ class EntityEventMulticasterTest {
   }
 
   @Test
-  fun `dispatches a reloaded event in a new transaction when published outside a transaction`() {
+  fun `dispatches a reloaded event without a listener transaction when published outside a transaction`() {
     val listener = RecordingListener()
     multicaster.addApplicationListener(listener)
 
@@ -59,8 +58,6 @@ class EntityEventMulticasterTest {
 
     assertThat(listener.received).hasSize(1)
     assertThat(listener.received.single().reloaded).isTrue()
-    verify(transactionManager).getTransaction(any())
-    verify(transactionManager).commit(any())
   }
 
   @Test
@@ -73,8 +70,6 @@ class EntityEventMulticasterTest {
     multicaster.multicastEvent(TestEntityEvent(this))
 
     assertThat(listener.received).isEmpty()
-    verify(transactionManager, never()).getTransaction(any())
-
     TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
 
     assertThat(listener.received).hasSize(1)

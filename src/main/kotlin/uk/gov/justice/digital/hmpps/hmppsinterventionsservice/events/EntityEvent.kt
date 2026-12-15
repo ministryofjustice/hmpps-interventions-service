@@ -8,8 +8,7 @@ import org.springframework.context.ApplicationEvent
 //
 // Event listeners run asynchronously, so they must not touch entities (or lazy proxies) belonging to the
 // publisher's Hibernate session: a session can't be used from two threads, and Hibernate 7 fails when it is.
-// The event multicaster gives each listener a copy of the event from reloadIn, with entities loaded in the
-// listener's own session, once the publishing transaction has committed.
+// Each listener receives a copy loaded after commit in a short-lived session.
 interface EntityEvent {
   fun reloadIn(entityManager: EntityManager): ApplicationEvent
 }

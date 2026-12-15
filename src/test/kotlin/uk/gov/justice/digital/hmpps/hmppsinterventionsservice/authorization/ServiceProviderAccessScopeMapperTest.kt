@@ -36,10 +36,8 @@ class ServiceProviderAccessScopeMapperTest {
   fun setup() {
     mapper = ServiceProviderAccessScopeMapper(
       hmppsAuthService = hmppsAuthService,
-      serviceProviderRepository = serviceProviderRepository,
-      dynamicFrameworkContractRepository = contractRepository,
       userTypeChecker = userTypeChecker,
-      telemetryClient = telemetryClient,
+      scopeResolver = ServiceProviderAccessScopeResolver(serviceProviderRepository, contractRepository, telemetryClient),
     )
   }
 

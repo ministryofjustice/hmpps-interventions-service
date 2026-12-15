@@ -7,7 +7,6 @@ import net.logstash.logback.argument.StructuredArguments
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.util.UriComponentsBuilder
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
@@ -49,7 +48,6 @@ private data class UserDetailResponse(
 )
 
 @Service
-@Transactional
 class HMPPSAuthService(
   @Value("\${manage-users.api.locations.auth-user-groups}") private val authUserGroupsLocation: String,
   @Value("\${manage-users.api.locations.auth-user-detail}") private val authUserDetailLocation: String,

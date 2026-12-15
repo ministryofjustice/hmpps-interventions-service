@@ -64,7 +64,7 @@ spring:
           chunk-size: 500
   events:
     concurrency:
-      pool-size: 8 # each running listener holds a database connection, so keep well below the hikari pool size
+      pool-size: 8 # limits concurrent event listeners
       queue-size: 10000
   data:
     web:
@@ -251,4 +251,3 @@ hmpps:
   sar:
     template:
       path: /sar_template.mustache
-

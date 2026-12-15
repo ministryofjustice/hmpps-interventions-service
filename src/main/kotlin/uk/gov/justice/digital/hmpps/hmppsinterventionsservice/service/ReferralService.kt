@@ -11,6 +11,7 @@ import org.springframework.data.jpa.domain.Specification.where
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.server.ResponseStatusException
@@ -339,8 +340,10 @@ class ReferralService(
 
   fun getWithdrawalReason(code: String): WithdrawalReason? = withdrawalReasonRepository.findByCode(code)
 
+  @Transactional(propagation = Propagation.SUPPORTS)
   fun getResponsibleProbationPractitioner(referral: Referral): ResponsibleProbationPractitioner = getResponsibleProbationPractitioner(referral.serviceUserCRN, referral.sentBy, referral.createdBy)
 
+  @Transactional(propagation = Propagation.SUPPORTS)
   fun getResponsibleProbationPractitioner(crn: String, sentBy: AuthUser?, createdBy: AuthUser): ResponsibleProbationPractitioner {
     try {
       val officerDetails = ramDeliusAPIOffenderService.getResponsibleOfficerDetails(crn)!!

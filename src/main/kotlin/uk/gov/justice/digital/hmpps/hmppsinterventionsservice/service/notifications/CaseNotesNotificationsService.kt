@@ -4,7 +4,6 @@ import mu.KLogging
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationListener
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.component.EmailSender
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.CreateCaseNoteEvent
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.exception.AsyncEventExceptionHandling
@@ -16,7 +15,6 @@ import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.service.ReferralSe
 import java.util.UUID
 
 @Service
-@Transactional
 class CaseNotesNotificationsService(
   @Value("\${notify.templates.case-note-sent}") private val sentTemplate: String,
   @Value("\${notify.templates.case-note-sent-pp}") private val ppSentTemplate: String,
@@ -26,13 +24,14 @@ class CaseNotesNotificationsService(
   private val emailSender: EmailSender,
   private val referralService: ReferralService,
   private val hmppsAuthService: HMPPSAuthService,
+  private val caseNoteReferralService: CaseNoteReferralService,
 ) : ApplicationListener<CreateCaseNoteEvent>,
   NotifyService {
   companion object : KLogging()
 
   @AsyncEventExceptionHandling
   override fun onApplicationEvent(event: CreateCaseNoteEvent) {
-    referralService.getSentReferralForUser(event.referralId, event.sentBy)?.let { referral ->
+    caseNoteReferralService.getSentReferralForUser(event.referralId, event.sentBy)?.let { referral ->
       emailAssignedCaseWorker(referral, event.sentBy, event.caseNoteId)
       if (event.sendEmail == null || event.sendEmail) {
         emailResponsibleProbationPractitioner(referral, event.sentBy, event.caseNoteId)

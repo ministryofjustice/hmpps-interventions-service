@@ -25,16 +25,11 @@ private data class WorkingScope(
 )
 
 @Component
-@Transactional
 class ServiceProviderAccessScopeMapper(
   private val hmppsAuthService: HMPPSAuthService,
-  private val serviceProviderRepository: ServiceProviderRepository,
-  private val dynamicFrameworkContractRepository: DynamicFrameworkContractRepository,
   private val userTypeChecker: UserTypeChecker,
-  private val telemetryClient: TelemetryClient,
+  private val scopeResolver: ServiceProviderAccessScopeResolver,
 ) {
-  private val serviceProviderGroupPrefix = "INT_SP_"
-  private val contractGroupPrefix = "INT_CR_"
   private val errorMessage = "could not map service provider user to access scope"
 
   fun fromUser(user: AuthUser): ServiceProviderAccessScope {
@@ -45,6 +40,22 @@ class ServiceProviderAccessScopeMapper(
     val groups = hmppsAuthService.getUserGroups(user)
       ?: throw AccessError(user, errorMessage, listOf("cannot find user in hmpps auth"))
 
+    return scopeResolver.resolve(user, groups)
+  }
+}
+
+@Component
+@Transactional(readOnly = true)
+class ServiceProviderAccessScopeResolver(
+  private val serviceProviderRepository: ServiceProviderRepository,
+  private val dynamicFrameworkContractRepository: DynamicFrameworkContractRepository,
+  private val telemetryClient: TelemetryClient,
+) {
+  private val serviceProviderGroupPrefix = "INT_SP_"
+  private val contractGroupPrefix = "INT_CR_"
+  private val errorMessage = "could not map service provider user to access scope"
+
+  fun resolve(user: AuthUser, groups: List<String>): ServiceProviderAccessScope {
     // order is important as each step can mutate WorkingScope
     val workingScope = WorkingScope(authGroups = groups)
 
