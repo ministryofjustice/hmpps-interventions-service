@@ -23,7 +23,20 @@ import java.nio.charset.Charset
 internal class ErrorConfigurationTest {
 
   private val telemetryClient = mock<TelemetryClient>()
-  private val errorConfiguration = ErrorConfiguration(telemetryClient)
+  private val diagnostics = mock<ConnectionPoolDiagnostics>()
+  private val errorConfiguration = ErrorConfiguration(telemetryClient, diagnostics)
+
+  @Test
+  fun `unexpected errors trigger diagnostics and retain existing handling`() {
+    val error = RuntimeException("unexpected")
+
+    val response = errorConfiguration.handleException(error)
+
+    verify(diagnostics).captureIfRelevant(error)
+    verify(telemetryClient).trackException(error)
+    assertThat(response.statusCode).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR)
+    assertThat(response.body?.message).isEqualTo("unexpected")
+  }
 
   @Test
   fun `augments web client request exception`() {

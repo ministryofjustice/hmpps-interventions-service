@@ -7,11 +7,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.ApplicationEvent
 import org.springframework.context.ApplicationListener
 import org.springframework.core.task.SyncTaskExecutor
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import uk.gov.justice.digital.hmpps.hmppsinterventionsservice.events.EntityEvent
@@ -39,9 +41,11 @@ class EntityEventMulticasterTest {
       TestEntityEvent(event.source, reloaded = true)
     }
   }
+  private val diagnostics = mock<ConnectionPoolDiagnostics>()
   private val multicaster = EntityEventMulticaster(
     SyncTaskExecutor(),
     mock<ObjectProvider<EntityEventDispatcher>>().also { whenever(it.getObject()).thenReturn(EntityEventDispatcher(loader)) },
+    mock<ObjectProvider<ConnectionPoolDiagnostics>>().also { whenever(it.getObject()).thenReturn(diagnostics) },
   )
 
   @AfterEach
@@ -99,6 +103,36 @@ class EntityEventMulticasterTest {
     assertDoesNotThrow { multicaster.multicastEvent(TestEntityEvent(this)) }
 
     assertThat(failing.received).hasSize(1)
+    assertThat(other.received).hasSize(1)
+  }
+
+  @Test
+  fun `listener connection failures trigger diagnostics without propagating`() {
+    val error = CannotCreateTransactionException("connection unavailable")
+    val listener = object : ApplicationListener<TestEntityEvent> {
+      override fun onApplicationEvent(event: TestEntityEvent) = throw error
+    }
+    multicaster.addApplicationListener(listener)
+
+    assertDoesNotThrow { multicaster.multicastEvent(TestEntityEvent(this)) }
+
+    verify(diagnostics).captureIfRelevant(error)
+  }
+
+  @Test
+  fun `diagnostic lookup failure does not propagate or prevent other listeners`() {
+    val provider = mock<ObjectProvider<ConnectionPoolDiagnostics>>()
+    whenever(provider.getObject()).thenThrow(IllegalStateException("diagnostics unavailable"))
+    val localMulticaster = EntityEventMulticaster(
+      SyncTaskExecutor(),
+      mock<ObjectProvider<EntityEventDispatcher>>().also { whenever(it.getObject()).thenReturn(EntityEventDispatcher(loader)) },
+      provider,
+    )
+    val other = RecordingListener()
+    localMulticaster.addApplicationListener(RecordingListener(fail = true))
+    localMulticaster.addApplicationListener(other)
+
+    assertDoesNotThrow { localMulticaster.multicastEvent(TestEntityEvent(this)) }
     assertThat(other.received).hasSize(1)
   }
 }
